@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: medispark-postgres
+    environment:
+      POSTGRES_DB: medispark
+      POSTGRES_USER: medispark
+      POSTGRES_PASSWORD: medispark
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medispark -d medispark"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    container_name: medispark-api
+    command: gunicorn -b 0.0.0.0:5000 src.api.app:app --timeout 3600
+    environment:
+      DATABASE_URL: postgresql://medispark:medispark@postgres:5432/medispark
+      SPARK_MASTER: local[*]
+      SPARK_DRIVER_MEMORY: 4g
+      SPARK_EXECUTOR_MEMORY: 4g
+      CACHE_DATAFRAMES: "false"
+      MAX_TRAINING_ROWS: 50000
+      QUALITY_DISTRIBUTION_COLUMNS: 6
+      UPLOAD_QUALITY_MODE: quick
+      COMPUTE_DASHBOARD_STATISTICS: "false"
+      RUN_FULL_PREPROCESSING_ON_UPLOAD: "false"
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+      - ./reports:/app/reports
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build: .
+    container_name: medispark-frontend
+    command: streamlit run frontend/streamlit_app.py --server.address=0.0.0.0 --server.port=8501 --server.maxUploadSize=4096
+    environment:
+      API_BASE_URL: http://api:5000
+    ports:
+      - "8501:8501"
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:

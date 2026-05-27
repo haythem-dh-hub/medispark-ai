@@ -1,0 +1,2 @@
+"""MediSpark AI application package."""
+
